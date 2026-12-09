@@ -1,106 +1,178 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import { setupVoucherPreview } from '../scripts/voucher-preview';
+
+const textFields = [
+	['title', 'Title', false], ['subtitle', 'Subtitle', false],
+	['recipient', 'Recipient', false], ['value', 'Value (for example, $50 or a spa day)', false],
+	['message', 'Message', true], ['address', 'Address', true],
+] as const;
+const colors = [['backgroundColor', 'Background color'], ['textColor', 'Text color'], ['accentColor', 'Accent color']] as const;
 ---
 
-<Layout title="Voucher Generator">
-	<main class="w-full max-w-6xl bg-white rounded-lg shadow-xl p-8">
-		<h1 class="text-3xl font-bold mb-8 text-center text-gray-800">Gift Voucher Generator</h1>
-		
-		<div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-			<!-- Controls -->
-			<div class="space-y-4 lg:col-span-1">
-				<div>
-					<label class="block text-sm font-medium text-gray-700 mb-1">Title</label>
-					<input 
-						type="text"
-						id="input-title"
-						class="w-full p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-						value="Gift Voucher"
-					/>
+<Layout title="VoucherGen — Gift Voucher Generator">
+	<main class="editor-shell">
+		<header class="page-header">
+			<div><h1>Gift Voucher Generator</h1><p>Create, personalize, and print. Your design stays in this browser.</p></div>
+			<button id="reset-btn" type="button" disabled>Reset design</button>
+		</header>
+		<p id="status" role="status" aria-live="polite">Starting voucher editor…</p>
+		<div id="errors" role="alert" hidden></div>
+		<p id="storage-status" role="status" aria-live="polite"></p>
+		<div class="editor-grid">
+			<form id="editor-form" novalidate>
+				<fieldset id="editor-controls" disabled>
+					<details open>
+						<summary>Content</summary>
+						<div class="control-group">
+							{textFields.map(([key, label, multiline]) => (
+								<div class="field">
+									<label for={`input-${key}`}>{label}</label>
+									{multiline ? <textarea id={`input-${key}`} data-state={key} rows="3" aria-describedby={`error-${key}`}></textarea>
+										: <input id={`input-${key}`} data-state={key} type="text" aria-describedby={`error-${key}`} />}
+									<small class="field-error" id={`error-${key}`}></small>
+								</div>
+							))}
+							<div class="field">
+								<label for="input-validUntil">Valid until (optional)</label>
+								<input id="input-validUntil" data-state="validUntil" type="date" aria-describedby="error-validUntil" />
+								<small class="field-error" id="error-validUntil"></small>
+							</div>
+							<div class="field">
+								<label for="input-code">Voucher code</label>
+								<div class="inline-controls">
+									<input id="input-code" data-state="code" type="text" aria-describedby="error-code" />
+									<button id="regenerate-code-btn" type="button">Regenerate</button>
+								</div>
+								<small class="field-error" id="error-code"></small>
+								<small>Downloading preserves this code. Codes are identifiers, not tracked redeemable balances.</small>
+							</div>
+						</div>
+					</details>
+					<details open>
+						<summary>Shape &amp; design</summary>
+						<div class="control-group">
+							<div class="field">
+								<label for="ratio-preset">Aspect ratio</label>
+								<select id="ratio-preset">
+									<option value="16:9">16:9 — Landscape</option>
+									<option value="3:2">3:2 — Landscape</option>
+									<option value="1:1">1:1 — Square</option>
+									<option value="2:3">2:3 — Portrait</option>
+									<option value="9:16">9:16 — Portrait</option>
+									<option value="custom">Custom</option>
+								</select>
+							</div>
+							<div id="custom-ratio" class="two-columns" hidden>
+								<div class="field">
+									<label for="input-ratioWidth">Ratio width</label>
+									<input id="input-ratioWidth" data-state="ratioWidth" type="number" min="0.001" step="any" aria-describedby="error-ratioWidth" />
+								</div>
+								<div class="field">
+									<label for="input-ratioHeight">Ratio height</label>
+									<input id="input-ratioHeight" data-state="ratioHeight" type="number" min="0.001" step="any" aria-describedby="error-ratioWidth" />
+								</div>
+							</div>
+							<small class="field-error" id="error-ratioWidth"></small>
+							<small>Custom ratios: 1:4 through 4:1. Preview and exports share the same shape.</small>
+							<div class="field">
+								<label for="input-layout">Layout</label>
+								<select id="input-layout" data-state="layout">
+									<option value="classic">Classic centered</option>
+									<option value="left">Left-aligned</option>
+									<option value="minimal">Minimal</option>
+								</select>
+								<small class="field-error" id="error-layout"></small>
+							</div>
+							<div class="color-controls">
+								{colors.map(([key, label]) => (
+									<div class="field">
+										<label for={`input-${key}`}>{label}</label>
+										<input id={`input-${key}`} data-state={key} type="color" aria-describedby={`error-${key}`} />
+										<small class="field-error" id={`error-${key}`}></small>
+									</div>
+								))}
+							</div>
+							<div class="field">
+								<label for="input-opacity">Card opacity</label>
+								<input id="input-opacity" data-state="opacity" type="range" min="0" max="1" step="0.05" />
+								<small class="field-error" id="error-opacity"></small>
+							</div>
+							<div class="field">
+								<label for="bg-upload">Background image</label>
+								<input id="bg-upload" type="file" accept="image/*" aria-describedby="upload-help" />
+								<small id="upload-help">Up to 10 MB / 24 megapixels. Images are center-cropped to cover the voucher.</small>
+								<button id="remove-bg-btn" type="button">Remove background</button>
+							</div>
+							<div class="field">
+								<label for="input-blur">Background blur</label>
+								<input id="input-blur" data-state="blur" type="range" min="0" max="20" step="1" />
+								<small class="field-error" id="error-blur"></small>
+							</div>
+						</div>
+					</details>
+					<details open>
+						<summary>Download &amp; print</summary>
+						<div class="control-group">
+							<div class="field">
+								<label for="input-format">Format</label>
+								<select id="input-format" data-state="format">
+									<option value="png">PNG image</option><option value="jpeg">JPEG image</option><option value="pdf">Exact-size PDF</option>
+								</select>
+								<small class="field-error" id="error-format"></small>
+							</div>
+							<div class="field" id="pixel-controls">
+								<label for="input-longestEdge">Output longest edge (pixels)</label>
+								<input id="input-longestEdge" data-state="longestEdge" type="number" min="1" max="4096" step="1" aria-describedby="error-longestEdge" />
+								<small>Maximum 4096 pixels per edge and 12 megapixels.</small>
+								<small class="field-error" id="error-longestEdge"></small>
+							</div>
+							<div class="field" id="print-controls" hidden>
+								<label for="input-printEdgeMm">Printed longest edge (mm)</label>
+								<input id="input-printEdgeMm" data-state="printEdgeMm" type="number" min="0.1" max="346" step="0.1" aria-describedby="error-printEdgeMm" />
+								<small>300 DPI, exact-size RGB pages. Print at actual size (100%), not “fit to page”. No bleed or crop marks.</small>
+								<small class="field-error" id="error-printEdgeMm"></small>
+							</div>
+							<output id="output-dimensions" aria-live="polite"></output>
+							<button id="download-btn" type="button" class="primary">Download voucher</button>
+						</div>
+					</details>
+					<details>
+						<summary>Batch vouchers</summary>
+						<div class="control-group">
+							<p>Use the same design with separate unique codes. No CSV or recipient import.</p>
+							<div class="field">
+								<label for="batch-count">Number of vouchers</label>
+								<input id="batch-count" type="number" min="2" max="100" step="1" value="10" aria-describedby="batch-error" />
+								<small id="batch-error" class="field-error"></small>
+							</div>
+							<button id="batch-generate-btn" type="button">Generate / regenerate batch codes</button>
+							<div id="batch-review" hidden>
+								<label for="batch-codes">Review batch codes</label>
+								<textarea id="batch-codes" readonly rows="6"></textarea>
+								<small>Re-exporting keeps these codes. Changing the count clears this list. Codes are not globally registered.</small>
+							</div>
+							<button id="batch-download-btn" type="button" class="primary" disabled>Download batch</button>
+							<small>2–100 vouchers. Images download as ZIP; PDF has one voucher per page. Large batches use significant browser memory.</small>
+						</div>
+					</details>
+				</fieldset>
+			</form>
+			<section class="preview-panel" aria-label="Voucher preview">
+				<div class="preview-frame">
+					<div id="voucher-preview" role="img" aria-label="Your voucher preview"><p>Loading preview…</p></div>
 				</div>
-
-				<div>
-					<label class="block text-sm font-medium text-gray-700 mb-1">Subtitle</label>
-					<input 
-						type="text"
-						id="input-subtitle"
-						class="w-full p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-						value="A special treat just for you"
-					/>
+				<p id="preview-description">The preview and downloads use the same design and code.</p>
+				<p class="privacy-note">One draft is saved automatically on this device. Background images and batch codes are not saved; re-upload your image after reopening.</p>
+				<div id="export-progress" hidden>
+					<label for="progress">Generating vouchers</label>
+					<progress id="progress" value="0" max="1"></progress>
+					<button id="cancel-export-btn" type="button">Cancel export</button>
 				</div>
-
-				<div>
-					<label class="block text-sm font-medium text-gray-700 mb-1">Address</label>
-					<textarea 
-						id="input-address"
-						class="w-full p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-						rows="3"
-					>123 Main St,&#10;Cityville, ST 12345</textarea>
-				</div>
-
-				<div>
-					<label class="block text-sm font-medium text-gray-700 mb-1">Valid Till</label>
-					<input 
-						type="text"
-						id="input-valid-till"
-						class="w-full p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-						value="December 31, 2025"
-					/>
-				</div>
-				
-				<div>
-					<label class="block text-sm font-medium text-gray-700 mb-1">Background Image</label>
-					<input 
-						type="file" 
-						id="bg-upload" 
-						accept="image/*"
-						class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
-					/>
-				</div>
-
-				<div>
-					<label class="block text-sm font-medium text-gray-700 mb-1">Background Blur</label>
-					<input 
-						type="range" 
-						id="input-blur" 
-						min="0" 
-						max="20" 
-						value="0"
-						class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
-					/>
-				</div>
-
-			<div class="pt-4 space-y-2">
-				<button 
-					id="regenerate-code-btn"
-					class="w-full bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-md transition duration-200 flex items-center justify-center gap-2">
-				🔄
-					Regenerate Code
-				</button>
-					<button 
-						id="download-btn"
-						class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-md transition duration-200 flex items-center justify-center gap-2">
-					⬇️
-						Download Voucher
-					</button>
-				</div>
-			</div>
-
-			<!-- Preview -->
-			<div class="lg:col-span-2 flex flex-col gap-4">
-				<div class="flex items-center justify-center bg-gray-50 p-4 rounded-lg border border-gray-200">
-					<div id="voucher-preview" class="relative w-full aspect-video rounded-lg overflow-hidden bg-gray-300 shadow-xl flex items-center justify-center">
-						<p class="text-gray-500">Loading Preview...</p>
-					</div>
-				</div>
-				<p class="text-sm text-gray-500 text-center italic">Preview may differ slightly from downloaded image.</p>
-			</div>
+			</section>
 		</div>
 	</main>
-
 	<script>
 		import { setupVoucherPreview } from '../scripts/voucher-preview';
-		setupVoucherPreview();
+		void setupVoucherPreview();
 	</script>
 </Layout>
