@@ -21,6 +21,29 @@ jobs:
         
     - name: Install dependencies
       run: npm ci
-      
+
+    - name: Type check
+      run: npm run check
+
+    - name: Lint
+      run: npm run lint
+
+    - name: Unit tests
+      run: npm test
+
     - name: Build
       run: npm run build
+
+    - name: Install Chromium
+      run: npx playwright install --with-deps chromium
+
+    - name: Browser and export regression tests
+      run: npm run test:browser
+
+    - name: Upload browser failure artifacts
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: browser-test-results
+        path: test-results/
+        if-no-files-found: ignore
